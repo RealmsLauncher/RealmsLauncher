@@ -1110,7 +1110,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                     [[fallthrough]];
                 default: {
                     qDebug() << "Exiting because update lockfile is present";
-                    QMetaObject::invokeMethod(this, []() { exit(1); }, Qt::QueuedConnection);
+                    QMetaObject::invokeMethod(
+                        this, []() { exit(1); }, Qt::QueuedConnection);
                     return;
                 }
             }
@@ -1142,7 +1143,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                     [[fallthrough]];
                 default: {
                     qDebug() << "Exiting because update lockfile is present";
-                    QMetaObject::invokeMethod(this, []() { exit(1); }, Qt::QueuedConnection);
+                    QMetaObject::invokeMethod(
+                        this, []() { exit(1); }, Qt::QueuedConnection);
                     return;
                 }
             }
@@ -1359,14 +1361,11 @@ void Application::performMainStartupAction()
             bool ok = false;
             QString enteredKey;
             do {
-                enteredKey = QInputDialog::getText(nullptr,
-                                                   tr("License Required"),
-                                                   tr("This launcher is whitelisted and intended only for authorized users.\n"
-                                                      "If you obtained this launcher without permission, it will not function.\n\n"
-                                                      "Please enter your license key to continue."),
-                                                   QLineEdit::Password,
-                                                   QString(),
-                                                   &ok);
+                enteredKey = QInputDialog::getText(nullptr, tr("License Required"),
+                                                    tr("This launcher is whitelisted and intended only for authorized users.\n"
+                                                       "If you obtained this launcher without permission, it will not function.\n\n"
+                                                       "Please enter your license key to continue."),
+                                                    QLineEdit::Password, QString(), &ok);
                 if (!ok) {
                     // User cancelled – exit
                     QMessageBox::critical(nullptr, tr("License Required"),
@@ -1376,14 +1375,13 @@ void Application::performMainStartupAction()
                     return;
                 }
                 if (enteredKey.isEmpty()) {
-                    QMessageBox::warning(nullptr, tr("Invalid Input"),
-                                          tr("License key cannot be empty. Please enter your key."));
-                    ok = false; // loop again
+                    QMessageBox::warning(nullptr, tr("Invalid Input"), tr("License key cannot be empty. Please enter your key."));
+                    ok = false;  // loop again
                 } else if (!m_licenseManager->validate(enteredKey)) {
                     QMessageBox::warning(nullptr, tr("Invalid License"),
-                                          tr("The license key you entered is invalid.\n"
-                                             "Please check and try again."));
-                    ok = false; // loop again
+                                         tr("The license key you entered is invalid.\n"
+                                            "Please check and try again."));
+                    ok = false;  // loop again
                 } else {
                     // Valid key
                     m_settings->set("LicenseKey", enteredKey);
@@ -1925,7 +1923,8 @@ QString Application::getJarPath(QString jarFile)
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
         FS::PathCombine(m_rootPath, "share", BuildConfig.LAUNCHER_NAME),
 #endif
-        FS::PathCombine(m_rootPath, "jars"), FS::PathCombine(applicationDirPath(), "jars"),
+        FS::PathCombine(m_rootPath, "jars"),
+        FS::PathCombine(applicationDirPath(), "jars"),
         FS::PathCombine(applicationDirPath(), "..", "jars")  // from inside build dir, for debuging
     };
     for (QString p : potentialPaths) {

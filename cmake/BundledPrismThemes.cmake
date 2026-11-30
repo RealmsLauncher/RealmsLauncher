@@ -2,8 +2,7 @@
 #
 # Bundles the Prism Launcher community themes directly into the launcher.
 #
-# The source is pinned by the git submodule at:
-#   9e921ca23a1838f87e0699517a77da5e92921a11
+# The source revision is pinned by the 3rdparty/PrismLauncher-Themes gitlink.
 #
 # This intentionally does not download anything during CMake configure. The
 # submodule must already be present in the source checkout.

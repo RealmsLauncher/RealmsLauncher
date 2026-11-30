@@ -117,6 +117,14 @@ jobs:
           name: prismlauncher
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
+      - name: Print clang-format diff for affected files
+        run: |
+          for file in launcher/Application.cpp launcher/LaunchController.cpp launcher/Application.h launcher/LaunchController.h; do
+            echo "::group::clang-format diff: $file"
+            clang-format --style=file "$file" | diff -u "$file" - || true
+            echo "::endgroup::"
+          done
+
       - name: Run Flake checks
         run: |
           nix flake check --print-build-logs --show-trace

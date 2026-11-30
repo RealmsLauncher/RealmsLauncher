@@ -74,10 +74,8 @@ void LaunchController::executeTask()
                 licenseReason = tr("The license could not be validated.");
 
             qWarning() << "Launch blocked by license validation:" << licenseReason;
-            QMessageBox::critical(m_parentWidget,
-                                  tr("License Invalid"),
-                                  tr("License Invalid\n\nReason: %1\n\nMinecraft was not started.").arg(licenseReason),
-                                  QMessageBox::Ok);
+            QMessageBox::critical(m_parentWidget, tr("License Invalid"),
+                                  tr("License Invalid\n\nReason: %1\n\nMinecraft was not started.").arg(licenseReason), QMessageBox::Ok);
             return;
         }
 
@@ -197,11 +195,12 @@ QString LaunchController::askOfflineName(const QString& playerName, bool* ok)
                 }
             } else {
                 title = tr("Offline Mode - Limitations");
-                message = tr("Playing in offline mode has the following limitations:\n"
-                             "• Skins will not work (unless the server restores them)\n"
-                             "• You cannot join premium/online-mode servers (Hypixel, DonutSMP, CubeCraft, etc.)\n"
-                             "• You can only join servers that allow offline mode\n\n"
-                             "Choose your offline mode player name:");
+                message =
+                    tr("Playing in offline mode has the following limitations:\n"
+                       "• Skins will not work (unless the server restores them)\n"
+                       "• You cannot join premium/online-mode servers (Hypixel, DonutSMP, CubeCraft, etc.)\n"
+                       "• You can only join servers that allow offline mode\n\n"
+                       "Choose your offline mode player name:");
             }
             message += tr("Choose your offline mode player name");
             break;

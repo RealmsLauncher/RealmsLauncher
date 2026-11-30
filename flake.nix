@@ -66,6 +66,12 @@
               ''
                 cd ${self}
 
+                echo "Running clang-format diff with pinned Clang..."
+                for file in launcher/Application.cpp launcher/LaunchController.cpp launcher/Application.h launcher/LaunchController.h; do
+                  echo "clang-format diff: $file"
+                  clang-format --style='file' "$file" | diff -u "$file" - || true
+                done
+
                 echo "Running clang-format...."
                 clang-format --dry-run --style='file' --Werror */**.{c,cc,cpp,h,hh,hpp}
 

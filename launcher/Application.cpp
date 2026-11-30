@@ -1110,8 +1110,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                     [[fallthrough]];
                 default: {
                     qDebug() << "Exiting because update lockfile is present";
-                    QMetaObject::invokeMethod(
-                        this, []() { exit(1); }, Qt::QueuedConnection);
+                    QMetaObject::invokeMethod(this, []() { exit(1); }, Qt::QueuedConnection);
                     return;
                 }
             }
@@ -1143,8 +1142,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                     [[fallthrough]];
                 default: {
                     qDebug() << "Exiting because update lockfile is present";
-                    QMetaObject::invokeMethod(
-                        this, []() { exit(1); }, Qt::QueuedConnection);
+                    QMetaObject::invokeMethod(this, []() { exit(1); }, Qt::QueuedConnection);
                     return;
                 }
             }
@@ -1362,15 +1360,15 @@ void Application::performMainStartupAction()
             QString enteredKey;
             do {
                 enteredKey = QInputDialog::getText(nullptr, tr("License Required"),
-                                                    tr("This launcher is whitelisted and intended only for authorized users.\n"
-                                                       "If you obtained this launcher without permission, it will not function.\n\n"
-                                                       "Please enter your license key to continue."),
-                                                    QLineEdit::Password, QString(), &ok);
+                                                   tr("This launcher is whitelisted and intended only for authorized users.\n"
+                                                      "If you obtained this launcher without permission, it will not function.\n\n"
+                                                      "Please enter your license key to continue."),
+                                                   QLineEdit::Password, QString(), &ok);
                 if (!ok) {
                     // User cancelled – exit
                     QMessageBox::critical(nullptr, tr("License Required"),
-                                           tr("You must enter a valid license key to use this launcher.\n"
-                                              "The application will now exit."));
+                                          tr("You must enter a valid license key to use this launcher.\n"
+                                             "The application will now exit."));
                     QApplication::quit();
                     return;
                 }
@@ -1923,8 +1921,7 @@ QString Application::getJarPath(QString jarFile)
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
         FS::PathCombine(m_rootPath, "share", BuildConfig.LAUNCHER_NAME),
 #endif
-        FS::PathCombine(m_rootPath, "jars"),
-        FS::PathCombine(applicationDirPath(), "jars"),
+        FS::PathCombine(m_rootPath, "jars"), FS::PathCombine(applicationDirPath(), "jars"),
         FS::PathCombine(applicationDirPath(), "..", "jars")  // from inside build dir, for debuging
     };
     for (QString p : potentialPaths) {

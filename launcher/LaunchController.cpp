@@ -199,8 +199,7 @@ QString LaunchController::askOfflineName(const QString& playerName, bool* ok)
                     tr("Playing in offline mode has the following limitations:\n"
                        "• Skins will not work (unless the server restores them)\n"
                        "• You cannot join premium/online-mode servers (Hypixel, DonutSMP, CubeCraft, etc.)\n"
-                       "• You can only join servers that allow offline mode\n\n"
-                       "Choose your offline mode player name:");
+                       "• You can only join servers that allow offline mode\n\n");
             }
             message += tr("Choose your offline mode player name");
             break;

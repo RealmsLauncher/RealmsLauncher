@@ -309,6 +309,29 @@ class SparkleAppcastTests(unittest.TestCase):
         self.assertIn("Remove stale blocking label after merge", workflow)
         self.assertIn("--remove-label 'status: blocking'", workflow)
 
+    def test_actionlint_uses_current_runner_label_knowledge(self) -> None:
+        workflow = (ROOT / ".github/workflows/validate-workflows.yml").read_text(encoding="utf-8")
+        self.assertIn("actionlint@v1.7.12", workflow)
+        self.assertIn("go-version: '1.26.x'", workflow)
+        self.assertIn("cache: false", workflow)
+
+    def test_container_manifest_uses_downloaded_tags_and_safe_argument_arrays(self) -> None:
+        workflow = (ROOT / ".github/workflows/container.yml").read_text(encoding="utf-8")
+        self.assertIn("DOCKER_METADATA_OUTPUT_TAGS: " + chr(36) + "{{ steps.manifest-metadata.outputs.tags }}", workflow)
+        self.assertIn('podman manifest create "$tag" "'+chr(36)+'{manifest_args[@]}"', workflow)
+        self.assertNotIn("$(printf", workflow)
+
+    def test_backport_and_flake_workflows_target_realmslauncher(self) -> None:
+        backport = (ROOT / ".github/workflows/backport.yml").read_text(encoding="utf-8")
+        flake = (ROOT / ".github/workflows/update-flake.yml").read_text(encoding="utf-8")
+        self.assertIn("github.repository_owner == 'RealmsLauncher'", backport)
+        self.assertIn("startsWith(github.event.label.name, 'backport')", backport)
+        self.assertIn("github.repository == 'RealmsLauncher/RealmsLauncher'", flake)
+
+    def test_codeql_dependency_setup_declares_artifact_name(self) -> None:
+        workflow = (ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
+        self.assertIn("artifact-name: Linux", workflow)
+
     def test_winget_does_not_target_prism_package(self) -> None:
         publish = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
         self.assertNotIn("PrismLauncher.PrismLauncher", publish)

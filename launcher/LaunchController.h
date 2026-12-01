@@ -34,10 +34,11 @@
  */
 
 #pragma once
-#include "drm/LicenseManager.h"
+
 #include <BaseInstance.h>
 #include <tools/BaseProfiler.h>
 
+#include "drm/LicenseManager.h"
 #include "minecraft/auth/MinecraftAccount.h"
 #include "minecraft/launch/MinecraftTarget.h"
 

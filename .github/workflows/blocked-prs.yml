@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-slim
     permissions:
       issues: write
-      pull-requests: read
+      pull-requests: write
       statuses: write
 
     steps:

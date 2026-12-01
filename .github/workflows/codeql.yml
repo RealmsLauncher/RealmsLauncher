@@ -43,6 +43,7 @@ jobs:
         uses: ./.github/actions/setup-dependencies
         with:
           build-type: Debug
+          artifact-name: Linux
           qt-version: 6.4.3
 
       - name: Configure and Build

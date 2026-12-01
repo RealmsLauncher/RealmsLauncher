@@ -161,10 +161,29 @@ jobs:
         working-directory: ${{ runner.temp }}/digests
         env:
           IMAGE_NAME: ${{ needs.build.outputs.image-name }}
+          DOCKER_METADATA_OUTPUT_TAGS: ${{ steps.manifest-metadata.outputs.tags }}
         run: |
-          while read -r tag; do
-            podman manifest create "$tag" \
-              $(printf "$IMAGE_NAME@sha256:%s " *)
+          set -euo pipefail
+          shopt -s nullglob
+          digest_files=(*)
+          if (( ${#digest_files[@]} == 0 )); then
+            echo "::error::No image digests were downloaded."
+            exit 1
+          fi
+
+          manifest_args=()
+          for digest_file in "${digest_files[@]}"; do
+            [[ -f "$digest_file" ]] || continue
+            manifest_args+=("$IMAGE_NAME@sha256:$digest_file")
+          done
+          if (( ${#manifest_args[@]} == 0 )); then
+            echo "::error::No valid image digest files were found."
+            exit 1
+          fi
+
+          while IFS= read -r tag; do
+            [[ -n "$tag" ]] || continue
+            podman manifest create "$tag" "${manifest_args[@]}"
           done <<< "$DOCKER_METADATA_OUTPUT_TAGS"
 
       - name: Push manifest

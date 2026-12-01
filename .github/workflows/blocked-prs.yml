@@ -33,6 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr_id }}
         run: |
+          set -euo pipefail
           # setup env for the rest of the workflow
           OWNER=$(dirname "${{ github.repository }}")
           REPO=$(basename "${{ github.repository }}")
@@ -40,7 +41,7 @@ jobs:
             gh api \
               -H "Accept: application/vnd.github.raw+json" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
-              "/repos/$OWNER/$REPO/pulls/$PR_NUMBER"
+              "/repos/$OWNER/$REPO/pulls/$PR_NUMBER" | jq -c .
           )
           echo "PR_JSON=$PR_JSON" >> "$GITHUB_ENV"
 
@@ -49,6 +50,7 @@ jobs:
         env:
           EVENT_PR_JSON: ${{ toJSON(github.event.pull_request) }}
         run: |
+          set -euo pipefail
           # setup env for the rest of the workflow
           PR_JSON=${PR_JSON:-"$EVENT_PR_JSON"}
           {
@@ -73,6 +75,7 @@ jobs:
       - name: Find Blocked/Stacked PRs in body
         id: pr_ids
         run: |
+          set -euo pipefail
           prs=$(
             jq -c '
               .prBody as $body
@@ -112,6 +115,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BLOCKING_PRS: ${{ steps.pr_ids.outputs.prs }}
         run: |
+          set -euo pipefail
           blocked_pr_data=$(
             while read -r pr_data ; do
               gh api \
@@ -149,42 +153,58 @@ jobs:
 
       - name: Add 'blocked' Label if Missing
         id: label_blocked
-        if: "(fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0) && !contains(fromJSON(env.JOB_DATA).prLabels, 'status: blocked') && !fromJSON(steps.blocking_data.outputs.all_merged)"
-        continue-on-error: true
+        if: >-
+          (github.event_name == 'workflow_dispatch' ||
+           github.event.pull_request.head.repo.full_name == github.repository) &&
+          fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0 &&
+          !contains(fromJSON(env.JOB_DATA).prLabels, 'status: blocked') &&
+          !fromJSON(steps.blocking_data.outputs.all_merged)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh -R ${{ github.repository }} issue edit --add-label 'status: blocked' "$PR_NUMBER"
 
       - name: Remove 'blocked' Label if All Dependencies Are Merged
         id: unlabel_blocked
-        if: fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0 && fromJSON(steps.blocking_data.outputs.all_merged)
-        continue-on-error: true
+        if: >-
+          (github.event_name == 'workflow_dispatch' ||
+           github.event.pull_request.head.repo.full_name == github.repository) &&
+          fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0 &&
+          fromJSON(steps.blocking_data.outputs.all_merged) &&
+          contains(fromJSON(env.JOB_DATA).prLabels, 'status: blocked')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh -R ${{ github.repository }} issue edit --remove-label 'status: blocked' "$PR_NUMBER"
 
       - name: Apply 'blocking' Label to Unmerged Dependencies
         id: label_blocking
-        if: fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
-        continue-on-error: true
+        if: >-
+          (github.event_name == 'workflow_dispatch' ||
+           github.event.pull_request.head.repo.full_name == github.repository) &&
+          fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
         env:
           GH_TOKEN: ${{ github.token }}
           BLOCKING_ISSUES: ${{ steps.blocking_data.outputs.current_blocking }}
         run: |
+          set -euo pipefail
           while read -r pr ; do
-            gh -R ${{ github.repository }} issue edit --add-label 'status: blocking' "$pr" || true
+            gh -R ${{ github.repository }} issue edit --add-label 'status: blocking' "$pr"
           done < <(jq -c '.[]' <<< "$BLOCKING_ISSUES")
 
       - name: Apply Blocking PR Status Check
         id: blocked_check
-        if: fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
-        continue-on-error: true
+        if: >-
+          (github.event_name == 'workflow_dispatch' ||
+           github.event.pull_request.head.repo.full_name == github.repository) &&
+          fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
         env:
           GH_TOKEN: ${{ github.token }}
           BLOCKING_DATA: ${{ steps.blocking_data.outputs.data }}
         run: |
+          set -euo pipefail
           pr_head_sha=$(jq -r '.prHeadSha' <<< "$JOB_DATA")
           # create commit Status, overwrites previous identical context
           while read -r pr_data ; do
@@ -213,6 +233,7 @@ jobs:
         env:
           BLOCKING_DATA: ${{ steps.blocking_data.outputs.data }}
         run: |
+          set -euo pipefail
           COMMENT_PATH="$(pwd)/temp_comment_file.txt"
           echo '<h3>PR Dependencies :pushpin:</h3>' > "$COMMENT_PATH"
           echo >> "$COMMENT_PATH"
@@ -241,12 +262,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: 💬 PR Comment
-        if: fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
-        continue-on-error: true
+        if: >-
+          (github.event_name == 'workflow_dispatch' ||
+           github.event.pull_request.head.repo.full_name == github.repository) &&
+          fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_BODY: ${{ steps.generate-comment.outputs.body }}
         run: |
+          set -euo pipefail
           gh -R ${{ github.repository }} issue comment "$PR_NUMBER" \
             --body "$COMMENT_BODY" \
             --create-if-none \

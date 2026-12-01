@@ -32,12 +32,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr_id || github.event.pull_request.number }}
         run: |
+          set -euo pipefail
           blocked_prs=$(
-          gh -R ${{ github.repository }} pr list --label 'status: blocked' --json 'number,body' \
+          gh -R ${{ github.repository }} pr list --label 'status: blocked' --limit 1000 --json 'number,body' \
             | jq -c --argjson pr "$PR_NUMBER" '
                 reduce ( .[] | select(
                   .body |
-                    scan("(?:blocked (?:by|on)|stacked on):? #([0-9]+)") |
+                    scan("(?i)(?:blocked (?:by|on)|stacked on):? #([0-9]+)") |
                     map(tonumber) |
                     any(.[]; . == $pr)
                 )) as $i ([]; . + [$i])
@@ -54,6 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPS: ${{ steps.gather_deps.outputs.deps }}
         run: |
+          set -euo pipefail
           while read -r pr ; do
             gh -R ${{ github.repository }} workflow run 'blocked-prs.yml' -r "${{ github.ref_name }}" -f pr_id="$pr"
           done < <(jq -c '.[].number' <<< "$DEPS")

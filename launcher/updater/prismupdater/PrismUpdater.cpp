@@ -610,7 +610,7 @@ QList<GitHubRelease> PrismUpdaterApp::nonDraftReleases()
 {
     QList<GitHubRelease> nonDraft;
     for (auto rls : m_releases) {
-        if (rls.isValid() && !rls.draft)
+        if (rls.isValid() && !rls.draft && (!rls.prerelease || m_allowPreRelease))
             nonDraft.append(rls);
     }
     return nonDraft;
@@ -1221,11 +1221,7 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
 GitHubRelease PrismUpdaterApp::getLatestRelease()
 {
     GitHubRelease latest;
-    for (auto release : m_releases) {
-        if (release.draft)
-            continue;
-        if (release.prerelease && !m_allowPreRelease)
-            continue;
+    for (auto release : nonDraftReleases()) {
         if (!latest.isValid() || (release.version > latest.version)) {
             latest = release;
         }

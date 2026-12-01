@@ -9,6 +9,8 @@ import binascii
 import json
 import re
 import sys
+import subprocess
+import tempfile
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from pathlib import Path
@@ -19,7 +21,9 @@ SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 SUPPORTED_ARCHES = {"arm64", "x86_64"}
 
 
-def load_metadata(root: Path) -> dict[str, dict[str, object]]:
+def load_metadata(root: Path, public_key_path: Path) -> dict[str, dict[str, object]]:
+    if not public_key_path.is_file():
+        raise ValueError(f"Sparkle public key does not exist: {public_key_path}")
     found: dict[str, dict[str, object]] = {}
     for metadata_path in sorted(root.rglob("sparkle-update.json")):
         data = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -48,6 +52,23 @@ def load_metadata(root: Path) -> dict[str, dict[str, object]]:
             raise ValueError(f"{metadata_path}: invalid base64 signature") from error
         if len(signature) != 64:
             raise ValueError(f"{metadata_path}: Ed25519 signatures must be 64 bytes")
+        with tempfile.NamedTemporaryFile(prefix="realms-sparkle-signature-", suffix=".bin") as signature_file:
+            signature_file.write(signature)
+            signature_file.flush()
+            verification = subprocess.run(
+                [
+                    "openssl", "pkeyutl", "-verify", "-rawin", "-pubin",
+                    "-inkey", str(public_key_path),
+                    "-in", str(asset_candidates[0]),
+                    "-sigfile", signature_file.name,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if verification.returncode != 0:
+            detail = verification.stderr.strip() or verification.stdout.strip()
+            raise ValueError(f"{metadata_path}: Ed25519 signature verification failed: {detail}")
         version_pattern = r"[0-9]+(?:\.[0-9]+){0,2}"
         for field in ("bundle_version", "short_version", "minimum_system_version"):
             if not re.fullmatch(version_pattern, str(data[field])):
@@ -102,6 +123,7 @@ def main() -> int:
     parser.add_argument("--metadata-root", type=Path, required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--public-key", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
 
@@ -109,7 +131,7 @@ def main() -> int:
         parser.error("repository must be owner/name and tag must be non-empty")
 
     try:
-        metadata = load_metadata(args.metadata_root)
+        metadata = load_metadata(args.metadata_root, args.public_key)
         args.output_dir.mkdir(parents=True, exist_ok=True)
         for arch in sorted(SUPPORTED_ARCHES):
             root = build_feed(arch, metadata[arch], args.repository, args.tag)

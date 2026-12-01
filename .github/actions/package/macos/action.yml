@@ -145,6 +145,11 @@ runs:
         signature="$("$openssl_bin" pkeyutl -sign -rawin -in "$zip_path" -inkey "$key_file" | "$openssl_bin" base64 -A)"
         bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle_info")"
         short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle_info")"
+        minimum_system_version="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$bundle_info" 2>/dev/null || printf '%s' "$MACOSX_DEPLOYMENT_TARGET")"
+        if [[ -z "$minimum_system_version" ]]; then
+          echo "::error::Could not determine the macOS minimum system version from Info.plist or the build environment."
+          exit 1
+        fi
 
         case "$ARTIFACT_NAME" in
           *AppleSilicon*) architecture="arm64" ;;
@@ -161,6 +166,7 @@ runs:
         SPARKLE_SIGNATURE="$signature" \
         SPARKLE_BUNDLE_VERSION="$bundle_version" \
         SPARKLE_SHORT_VERSION="$short_version" \
+        SPARKLE_MINIMUM_SYSTEM_VERSION="$minimum_system_version" \
         python3 - <<'PY'
         import json
         import os
@@ -173,7 +179,7 @@ runs:
             "signature": os.environ["SPARKLE_SIGNATURE"],
             "bundle_version": os.environ["SPARKLE_BUNDLE_VERSION"],
             "short_version": os.environ["SPARKLE_SHORT_VERSION"],
-            "minimum_system_version": "12.0",
+            "minimum_system_version": os.environ["SPARKLE_MINIMUM_SYSTEM_VERSION"],
         }
         Path("sparkle-update.json").write_text(
             json.dumps(metadata, indent=2) + "\n",

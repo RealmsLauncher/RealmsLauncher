@@ -15,7 +15,7 @@ Before the first signed macOS release, configure the repository Actions secret:
 
 - `SPARKLE_ED25519_KEY`: a PEM-encoded Ed25519 private signing key.
 
-Keep the private key in GitHub Actions secrets. Never commit it, put it in a workflow file, or paste it into an issue or pull request. The macOS build derives the public key from this secret and embeds that public key in the app. The packaging action signs each macOS update archive, and the release workflow verifies the metadata and archive sizes before generating the architecture-specific appcasts.
+Keep the private key in GitHub Actions secrets. Never commit it, put it in a workflow file, or paste it into an issue or pull request. The macOS build derives the public key from this secret and embeds that public key in the app. The packaging action signs each macOS update archive. The release workflow derives the matching public key again, cryptographically verifies both Ed25519 signatures, checks the archive sizes, and generates the architecture-specific appcasts. The appcast minimum OS version is read from the packaged app's Info.plist rather than hard-coded.
 
 The macOS updater follows the latest **stable** GitHub release. Pre-releases are published separately and are not offered through the stable `releases/latest` update feed. The universal macOS preset does not currently enable Sparkle because it needs a universal feed strategy.
 
@@ -26,7 +26,7 @@ Winget publishing remains disabled until the RealmsLauncher manifest is accepted
 - Set the repository Actions variable `WINGET_PACKAGE_ID` to the accepted RealmsLauncher package identifier.
 - Set the repository Actions secret `WINGET_TOKEN` to a token permitted to submit the package update.
 
-The workflow deliberately does not publish under PrismLauncher's package identifier.
+The workflow only runs for stable releases and deliberately does not publish under PrismLauncher's package identifier.
 
 ## Local and CI builds
 

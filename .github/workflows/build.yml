@@ -47,7 +47,7 @@ on:
         default: ""
 
 permissions:
-  contents: write
+  contents: read
   packages: write
   id-token: write
   attestations: write
@@ -424,15 +424,26 @@ jobs:
       - name: Generate macOS Sparkle appcasts
         env:
           GH_TOKEN: ${{ github.token }}
+          SPARKLE_ED25519_KEY: ${{ secrets.SPARKLE_ED25519_KEY }}
           TAG: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "$SPARKLE_ED25519_KEY" ]]; then
+            echo "::error::SPARKLE_ED25519_KEY is required to verify signed macOS update archives."
+            exit 1
+          fi
+          key_file="$(mktemp)"
+          public_key_file="$(mktemp)"
+          trap 'rm -f "$key_file" "$public_key_file"' EXIT
+          printf '%s' "$SPARKLE_ED25519_KEY" > "$key_file"
+          openssl pkey -in "$key_file" -pubout -out "$public_key_file"
           output_dir="$RUNNER_TEMP/sparkle-appcasts"
           python3 scripts/generate_sparkle_appcast.py \
             --metadata-root artifacts \
             --repository "$GITHUB_REPOSITORY" \
             --tag "$TAG" \
+            --public-key "$public_key_file" \
             --output-dir "$output_dir"
           gh release upload "$TAG" \
             "$output_dir/appcast-macos-arm64.xml" \

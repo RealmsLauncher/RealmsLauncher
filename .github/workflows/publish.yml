@@ -11,7 +11,7 @@ jobs:
     name: Winget
     # Configure this only after a RealmsLauncher manifest is accepted into winget-pkgs.
     # Never publish this launcher under PrismLauncher's package identifier.
-    if: ${{ vars.WINGET_PACKAGE_ID != '' }}
+    if: ${{ vars.WINGET_PACKAGE_ID != '' && github.event.release.prerelease == false }}
     permissions:
       contents: read
     runs-on: ubuntu-slim
@@ -32,5 +32,5 @@ jobs:
         with:
           identifier: ${{ vars.WINGET_PACKAGE_ID }}
           version: ${{ github.event.release.tag_name }}
-          installers-regex: '^RealmsLauncher-Windows(-ARM)?-Setup\\.exe$'
+          installers-regex: '^RealmsLauncher-Windows(-ARM)?-Setup[.]exe$'
           token: ${{ secrets.WINGET_TOKEN }}

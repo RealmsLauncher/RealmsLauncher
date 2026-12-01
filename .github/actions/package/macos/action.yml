@@ -122,25 +122,79 @@ runs:
           mv "../RealmsLauncher.zip" "${{ github.workspace }}/RealmsLauncher-${{ inputs.artifact-name }}.zip"
         fi
 
-    - name: Make Sparkle signature
+    - name: Make Sparkle signature and metadata
+      if: ${{ inputs.sparkle-ed25519-key != '' }}
       shell: bash
+      env:
+        SPARKLE_ED25519_KEY: ${{ inputs.sparkle-ed25519-key }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
       run: |
-        if [ '${{ inputs.sparkle-ed25519-key }}' != '' ]; then
-          echo '${{ inputs.sparkle-ed25519-key }}' > ed25519-priv.pem
-          signature_zip=$(/opt/homebrew/opt/openssl@3/bin/openssl pkeyutl -sign -rawin -in ${{ github.workspace }}/RealmsLauncher-${{ inputs.artifact-name }}.zip -inkey ed25519-priv.pem | openssl base64 | tr -d \\n)
-          signature_dmg=$(/opt/homebrew/opt/openssl@3/bin/openssl pkeyutl -sign -rawin -in ${{ github.workspace }}/RealmsLauncher-${{ inputs.artifact-name }}.dmg -inkey ed25519-priv.pem | openssl base64 | tr -d \\n) 
-          rm ed25519-priv.pem
-          cat >> $GITHUB_STEP_SUMMARY << EOF
-        ### Artifact Information :information_source:
-        - :memo: Sparkle Signature (ed25519): \`$signature_zip\` (ZIP)
-        - :memo: Sparkle Signature (ed25519): \`$signature_dmg\` (DMG)
-        EOF
-        else
-          cat >> $GITHUB_STEP_SUMMARY << EOF
-        ### Artifact Information :information_source:
-        - :warning: Sparkle Signature (ed25519): No private key available (likely a pull request or fork)
-        EOF
+        set -euo pipefail
+        openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
+        if [[ ! -x "$openssl_bin" ]]; then
+          echo "::error::OpenSSL 3 was not found after dependency setup."
+          exit 1
         fi
+
+        key_file="$(mktemp)"
+        trap 'rm -f "$key_file"' EXIT
+        printf '%s' "$SPARKLE_ED25519_KEY" > "$key_file"
+
+        zip_path="${GITHUB_WORKSPACE}/RealmsLauncher-${ARTIFACT_NAME}.zip"
+        bundle_info="${GITHUB_WORKSPACE}/install/Realms Launcher.app/Contents/Info.plist"
+        signature="$("$openssl_bin" pkeyutl -sign -rawin -in "$zip_path" -inkey "$key_file" | "$openssl_bin" base64 -A)"
+        bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle_info")"
+        short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle_info")"
+        minimum_system_version="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$bundle_info" 2>/dev/null || printf '%s' "$MACOSX_DEPLOYMENT_TARGET")"
+        if [[ -z "$minimum_system_version" ]]; then
+          echo "::error::Could not determine the macOS minimum system version from Info.plist or the build environment."
+          exit 1
+        fi
+
+        case "$ARTIFACT_NAME" in
+          *AppleSilicon*) architecture="arm64" ;;
+          *Intel*) architecture="x86_64" ;;
+          *)
+            echo "::error::Unknown macOS artifact architecture: $ARTIFACT_NAME"
+            exit 1
+            ;;
+        esac
+
+        SPARKLE_ARCH="$architecture" \
+        SPARKLE_ASSET_NAME="$(basename "$zip_path")" \
+        SPARKLE_ASSET_SIZE="$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$zip_path")" \
+        SPARKLE_SIGNATURE="$signature" \
+        SPARKLE_BUNDLE_VERSION="$bundle_version" \
+        SPARKLE_SHORT_VERSION="$short_version" \
+        SPARKLE_MINIMUM_SYSTEM_VERSION="$minimum_system_version" \
+        python3 - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+
+        metadata = {
+            "architecture": os.environ["SPARKLE_ARCH"],
+            "asset_name": os.environ["SPARKLE_ASSET_NAME"],
+            "asset_size": int(os.environ["SPARKLE_ASSET_SIZE"]),
+            "signature": os.environ["SPARKLE_SIGNATURE"],
+            "bundle_version": os.environ["SPARKLE_BUNDLE_VERSION"],
+            "short_version": os.environ["SPARKLE_SHORT_VERSION"],
+            "minimum_system_version": os.environ["SPARKLE_MINIMUM_SYSTEM_VERSION"],
+        }
+        Path("sparkle-update.json").write_text(
+            json.dumps(metadata, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        PY
+
+        echo "Generated signed Sparkle metadata for $ARTIFACT_NAME."
+
+    - name: Upload Sparkle metadata
+      if: ${{ inputs.sparkle-ed25519-key != '' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: RealmsLauncher-${{ inputs.artifact-name }}-sparkle
+        path: sparkle-update.json
 
     - name: Upload binary tarball
       uses: actions/upload-artifact@v7

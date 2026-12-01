@@ -14,14 +14,40 @@ on:
       create-release:
         description: Create a GitHub Release with the artifacts?
         type: boolean
-        default: true
+        default: false
       pre-release:
         description: Mark as pre-release?
         type: boolean
         default: false
+      version:
+        description: Numeric release version (for example 11.0.4); required when publishing
+        type: string
+        required: false
+  workflow_call:
+    inputs:
+      build-type:
+        description: Type of build (Debug or Release)
+        type: string
+        required: false
+        default: Release
+      create-release:
+        description: Create a GitHub Release with the artifacts?
+        type: boolean
+        required: false
+        default: false
+      pre-release:
+        description: Mark as pre-release?
+        type: boolean
+        required: false
+        default: false
+      version:
+        description: Numeric release version (for example 11.0.4)
+        type: string
+        required: false
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
   packages: write
   id-token: write
   attestations: write
@@ -118,11 +144,87 @@ jobs:
           vcvars-arch: ${{ matrix.vcvars-arch }}
           qt-version: ${{ matrix.qt-version }}
 
+      - name: Setup ccache
+        if: runner.os == 'Linux'
+        id: ccache
+        uses: hendrikmuhs/ccache-action@v1.2.22
+        with:
+          variant: ccache
+          create-symlink: true
+
+      - name: Resolve launcher version
+        shell: bash
+        env:
+          VERSION_INPUT: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '' }}
+          CREATE_RELEASE: ${{ inputs.create-release }}
+        run: |
+          set -euo pipefail
+          if [[ "$CREATE_RELEASE" == "true" && "$GITHUB_REF" != "refs/heads/main" && "$GITHUB_REF" != refs/tags/* ]]; then
+            echo "::error::Releases may only be created from main or a version tag."
+            exit 1
+          fi
+          if [[ "$CREATE_RELEASE" == "true" ]]; then
+            if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Release versions must be numeric (for example 11.0.4)."
+              exit 1
+            fi
+            echo "PRISMLAUNCHER_VERSION=$VERSION_INPUT" >> "$GITHUB_ENV"
+            echo "REALMSLAUNCHER_VERSION=$VERSION_INPUT" >> "$GITHUB_ENV"
+          elif [[ "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "PRISMLAUNCHER_VERSION=$VERSION_INPUT" >> "$GITHUB_ENV"
+            echo "REALMSLAUNCHER_VERSION=$VERSION_INPUT" >> "$GITHUB_ENV"
+          fi
+
+      - name: Prepare Sparkle public key
+        id: sparkle-key
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          SPARKLE_ED25519_KEY: ${{ secrets.SPARKLE_ED25519_KEY }}
+          CREATE_RELEASE: ${{ inputs.create-release }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SPARKLE_ED25519_KEY" ]]; then
+            if [[ "$CREATE_RELEASE" == "true" ]]; then
+              echo "::error::SPARKLE_ED25519_KEY is required for signed macOS releases."
+              exit 1
+            fi
+            echo "public_key=" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sparkle signing is unavailable in this non-release build."
+            exit 0
+          fi
+
+          key_file="$(mktemp)"
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s' "$SPARKLE_ED25519_KEY" > "$key_file"
+          openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
+          public_key="$("$openssl_bin" pkey -in "$key_file" -pubout -outform DER | tail -c 32 | base64 | tr -d '\n')"
+          if [[ ${#public_key} -ne 44 ]]; then
+            echo "::error::Could not derive a valid Sparkle Ed25519 public key."
+            exit 1
+          fi
+          echo "public_key=$public_key" >> "$GITHUB_OUTPUT"
+
       - name: Configure project
-        run: cmake --preset "$CMAKE_PRESET"
+        shell: bash
+        env:
+          SPARKLE_PUBLIC_KEY: ${{ steps.sparkle-key.outputs.public_key }}
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            cmake --preset "$CMAKE_PRESET" -DMACOSX_SPARKLE_UPDATE_PUBLIC_KEY="$SPARKLE_PUBLIC_KEY"
+          elif [[ "$RUNNER_OS" == "Linux" ]]; then
+            cmake --preset "$CMAKE_PRESET" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          else
+            cmake --preset "$CMAKE_PRESET"
+          fi
 
       - name: Run build
         run: cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
+
+      - name: Show compiler cache statistics
+        if: runner.os == 'Linux' && steps.ccache.outcome == 'success'
+        run: ccache --show-stats
 
       - name: Run tests
         run: ctest --preset "$CMAKE_PRESET" --build-config "$BUILD_TYPE"
@@ -130,8 +232,15 @@ jobs:
       - name: Detect version
         id: version
         shell: bash
+        env:
+          VERSION_INPUT: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
-          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "dev-$(git rev-parse --short HEAD)")
+          set -euo pipefail
+          if [[ -n "$VERSION_INPUT" ]]; then
+            VERSION="$VERSION_INPUT"
+          else
+            VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo "dev-$(git rev-parse --short HEAD)")"
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Package (Linux)
@@ -184,7 +293,7 @@ jobs:
     name: Create Release
     runs-on: ubuntu-24.04
     needs: build
-    if: ${{ always() && inputs.create-release == true }}
+    if: ${{ inputs.create-release == true && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') }}
     permissions:
       contents: write
 
@@ -197,8 +306,15 @@ jobs:
       - name: Detect version
         id: version
         shell: bash
+        env:
+          VERSION_INPUT: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
-          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "dev-$(git rev-parse --short HEAD)")
+          set -euo pipefail
+          if [[ -n "$VERSION_INPUT" ]]; then
+            VERSION="$VERSION_INPUT"
+          else
+            VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo "dev-$(git rev-parse --short HEAD)")"
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Download Assets
@@ -210,23 +326,37 @@ jobs:
       - name: Show Assets
         shell: bash
         run: |
+          set -euo pipefail
           echo "Artifacts that successfully built:"
-          if [ -d artifacts ]; then
-            find artifacts -type f -print || echo "No artifacts were produced."
-          else
-            echo "No artifacts were produced."
+          if [[ -d artifacts ]]; then
+            find artifacts -type f \( \
+              -name "*.zip" -o \
+              -name "*.exe" -o \
+              -name "*.dmg" -o \
+              -name "*.AppImage" -o \
+              -name "*.AppImage.zsync" -o \
+              -name "*.tar.gz" \
+            \) -print
           fi
 
-      - name: Create Tag
+      - name: Create or verify release tag
+        env:
+          TAG: ${{ steps.version.outputs.version }}
+        shell: bash
         run: |
-          TAG="${{ steps.version.outputs.version }}"
-          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+          set -euo pipefail
+          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            existing_commit="$(git rev-parse "$TAG^{commit}")"
+            if [[ "$existing_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $TAG already points to $existing_commit, not this build's $GITHUB_SHA."
+              exit 1
+            fi
+            echo "Verified existing tag $TAG."
+          else
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git tag -a "$TAG" -m "Release $TAG"
             git push origin "$TAG"
-          else
-            echo "Tag $TAG already exists, skipping creation."
           fi
 
       - name: Create Release
@@ -234,9 +364,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
           TAG="${{ steps.version.outputs.version }}"
-          BODY="## Realms Launcher $TAG
+          BODY="## RealmsLauncher $TAG
 
           This release was automatically built from commit ${{ github.sha }}.
 
@@ -253,9 +383,9 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             echo "Creating release $TAG"
             gh release create "$TAG" \
-              --title "Release" \
+              --title "RealmsLauncher $TAG" \
               --notes "$BODY" \
-              --draft=false \
+              --draft \
               --prerelease=${{ inputs.pre-release == true && 'true' || 'false' }}
           else
             echo "Release $TAG already exists."
@@ -264,25 +394,72 @@ jobs:
       - name: Upload Assets
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
-          set -e
-          TAG="${{ steps.version.outputs.version }}"
-          if [ ! -d artifacts ]; then
-            echo "No successful build artifacts to upload."
-            exit 0
+          set -euo pipefail
+          if [[ ! -d artifacts ]]; then
+            echo "::error::No successful build artifacts were downloaded."
+            exit 1
           fi
-
-          # Only upload final package files – no loose DLLs or folders
-          find artifacts -type f \( \
-            -name "*.zip" -o \
-            -name "*.exe" -o \
-            -name "*.dmg" -o \
-            -name "*.AppImage" -o \
-            -name "*.AppImage.zsync" -o \
-            -name "*.tar.gz" \
-          \) -print0 | while IFS= read -r -d '' file; do
+          mapfile -d '' assets < <(
+            find artifacts -type f \( \
+              -name "*.zip" -o \
+              -name "*.exe" -o \
+              -name "*.dmg" -o \
+              -name "*.AppImage" -o \
+              -name "*.AppImage.zsync" -o \
+              -name "*.tar.gz" \
+            \) -print0
+          )
+          if (( ${#assets[@]} == 0 )); then
+            echo "::error::No release assets were produced."
+            exit 1
+          fi
+          for file in "${assets[@]}"; do
             echo "Uploading $file..."
             gh release upload "$TAG" "$file" --clobber
-            sleep 2
           done
+
+      - name: Generate macOS Sparkle appcasts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPARKLE_ED25519_KEY: ${{ secrets.SPARKLE_ED25519_KEY }}
+          TAG: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SPARKLE_ED25519_KEY" ]]; then
+            echo "::error::SPARKLE_ED25519_KEY is required to verify signed macOS update archives."
+            exit 1
+          fi
+          key_file="$(mktemp)"
+          public_key_file="$(mktemp)"
+          trap 'rm -f "$key_file" "$public_key_file"' EXIT
+          printf '%s' "$SPARKLE_ED25519_KEY" > "$key_file"
+          openssl pkey -in "$key_file" -pubout -out "$public_key_file"
+          output_dir="$RUNNER_TEMP/sparkle-appcasts"
+          python3 scripts/generate_sparkle_appcast.py \
+            --metadata-root artifacts \
+            --repository "$GITHUB_REPOSITORY" \
+            --tag "$TAG" \
+            --public-key "$public_key_file" \
+            --output-dir "$output_dir"
+          gh release upload "$TAG" \
+            "$output_dir/appcast-macos-arm64.xml" \
+            "$output_dir/appcast-macos-x86_64.xml" \
+            --clobber
+
+      - name: Publish completed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
+          PRE_RELEASE: ${{ inputs.pre-release }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PRE_RELEASE" == "true" ]]; then
+            gh release edit "$TAG" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --draft=false --prerelease=false
+          fi

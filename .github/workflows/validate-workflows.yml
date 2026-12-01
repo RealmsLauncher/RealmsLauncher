@@ -1,0 +1,63 @@
+name: Validate Workflows and Release Metadata
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/actions/**"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "launcher/updater/**"
+      - "scripts/**"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/**"
+      - ".github/actions/**"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "launcher/updater/**"
+      - "scripts/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate automation and update metadata
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+
+      - name: Install actionlint
+        shell: bash
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+      - name: Lint GitHub Actions workflows
+        shell: bash
+        run: |
+          "$(go env GOPATH)/bin/actionlint" -color
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Test release metadata and updater matching
+        run: python -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Validate CMake presets
+        run: |
+          python -m json.tool CMakePresets.json > /dev/null
+          cmake --list-presets
+
+      - name: Check patch whitespace
+        run: git diff --check

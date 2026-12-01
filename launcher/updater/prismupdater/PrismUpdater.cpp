@@ -610,7 +610,7 @@ QList<GitHubRelease> PrismUpdaterApp::nonDraftReleases()
 {
     QList<GitHubRelease> nonDraft;
     for (auto rls : m_releases) {
-        if (rls.isValid() && !rls.draft)
+        if (rls.isValid() && !rls.draft && (!rls.prerelease || m_allowPreRelease))
             nonDraft.append(rls);
     }
     return nonDraft;
@@ -672,11 +672,15 @@ QList<GitHubReleaseAsset> PrismUpdaterApp::validReleaseArtifacts(const GitHubRel
         }
         auto asset_name = asset.name.toLower();
         auto [platform, platform_qt_ver] = StringUtils::splitFirst(BuildConfig.BUILD_ARTIFACT.toLower(), "-qt");
-        auto system_is_arm = QSysInfo::buildCpuArchitecture().contains("arm64");
-        auto asset_is_arm = asset_name.contains("arm64");
+        const auto build_arch = QSysInfo::buildCpuArchitecture().toLower();
+        const bool system_is_arm = build_arch == "arm64" || build_arch == "aarch64" || build_arch.startsWith("armv8");
+        static const QRegularExpression armAssetPattern(QStringLiteral(R"((?:^|[-_])(?:arm64|aarch64|arm)(?:[-_.]|$))"));
+        const bool asset_is_arm = armAssetPattern.match(asset_name).hasMatch();
         auto asset_is_archive = asset_name.endsWith(".zip") || asset_name.endsWith(".tar.gz");
 
-        bool for_platform = !platform.isEmpty() && asset_name.contains(platform);
+        const bool platform_is_gnu = platform.contains("-gnu");
+        const bool asset_is_gnu = asset_name.contains("-gnu");
+        bool for_platform = !platform.isEmpty() && asset_name.contains(platform) && (platform_is_gnu == asset_is_gnu);
         if (!for_platform) {
             qDebug() << "Rejecting" << asset.name << "because platforms do not match";
         }
@@ -1217,11 +1221,7 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
 GitHubRelease PrismUpdaterApp::getLatestRelease()
 {
     GitHubRelease latest;
-    for (auto release : m_releases) {
-        if (release.draft)
-            continue;
-        if (release.prerelease && !m_allowPreRelease)
-            continue;
+    for (auto release : nonDraftReleases()) {
         if (!latest.isValid() || (release.version > latest.version)) {
             latest = release;
         }

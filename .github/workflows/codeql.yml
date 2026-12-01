@@ -33,10 +33,17 @@ jobs:
           queries: security-and-quality
           languages: cpp, java
 
+      - name: Setup Java 8 for Java 7-compatible compilation
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '8'
+
       - name: Setup dependencies
         uses: ./.github/actions/setup-dependencies
         with:
           build-type: Debug
+          artifact-name: Linux
           qt-version: 6.4.3
 
       - name: Configure and Build

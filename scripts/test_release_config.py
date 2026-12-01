@@ -296,6 +296,19 @@ class SparkleAppcastTests(unittest.TestCase):
         self.assertIn("github.event.release.prerelease == false", publish)
         self.assertIn("RealmsLauncher-Windows(-ARM)?-Setup[.]exe", publish)
 
+    def test_blocking_status_description_matches_open_dependency_state(self) -> None:
+        workflow = (ROOT / ".github/workflows/blocked-prs.yml").read_text(encoding="utf-8")
+        self.assertIn('if .state == "Open" then "not yet " else "" end', workflow)
+        self.assertNotIn('if .state == "Open" then "" else "not yet " end', workflow)
+        self.assertIn("steps.blocking_data.outcome == 'success'", workflow)
+        self.assertIn("steps.generate-comment.outcome == 'success'", workflow)
+
+    def test_merged_blocker_removes_stale_blocking_label(self) -> None:
+        workflow = (ROOT / ".github/workflows/merge-blocking-pr.yml").read_text(encoding="utf-8")
+        self.assertIn("issues: write", workflow)
+        self.assertIn("Remove stale blocking label after merge", workflow)
+        self.assertIn("--remove-label 'status: blocking'", workflow)
+
     def test_winget_does_not_target_prism_package(self) -> None:
         publish = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
         self.assertNotIn("PrismLauncher.PrismLauncher", publish)

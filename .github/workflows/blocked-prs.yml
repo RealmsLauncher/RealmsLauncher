@@ -212,7 +212,7 @@ jobs:
               jq -r 'if .type == "Stacked on" then
                   "Stacked PR #" + (.number | tostring) + " is " + (if .merged then "" else "not yet " end) + "merged"
                 else
-                  "Blocking PR #" + (.number | tostring) + " is " + (if .state == "Open" then "" else "not yet " end) + "merged or closed"
+                  "Blocking PR #" + (.number | tostring) + " is " + (if .state == "Open" then "not yet " else "" end) + "merged or closed"
                 end ' <<< "$pr_data"
             )
             gh api \
@@ -228,7 +228,7 @@ jobs:
 
       - name: Context Comment
         id: generate-comment
-        if: fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
+        if: fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0 && steps.blocking_data.outcome == 'success'
         continue-on-error: true
         env:
           BLOCKING_DATA: ${{ steps.blocking_data.outputs.data }}
@@ -265,7 +265,9 @@ jobs:
         if: >-
           (github.event_name == 'workflow_dispatch' ||
            github.event.pull_request.head.repo.full_name == github.repository) &&
-          fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0
+          fromJSON(steps.pr_ids.outputs.prs).numBlocking > 0 &&
+          steps.blocking_data.outcome == 'success' &&
+          steps.generate-comment.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_BODY: ${{ steps.generate-comment.outputs.body }}

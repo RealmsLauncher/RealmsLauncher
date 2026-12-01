@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-slim
     permissions:
       actions: write
+      issues: write
       pull-requests: read
 
     # a pr that was a `blocking:<id>` label was merged.
@@ -59,4 +60,19 @@ jobs:
           while read -r pr ; do
             gh -R ${{ github.repository }} workflow run 'blocked-prs.yml' -r "${{ github.ref_name }}" -f pr_id="$pr"
           done < <(jq -c '.[].number' <<< "$DEPS")
+
+      - name: Remove stale blocking label after merge
+        if: >-
+          github.event_name == 'pull_request_target' &&
+          github.event.pull_request.merged == true &&
+          contains(github.event.pull_request.labels.*.name, 'status: blocking')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          has_label="$(gh api "/repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER" --jq '[.labels[].name] | index("status: blocking") != null')"
+          if [[ "$has_label" == "true" ]]; then
+            gh -R "$GITHUB_REPOSITORY" issue edit "$PR_NUMBER" --remove-label 'status: blocking'
+          fi
 

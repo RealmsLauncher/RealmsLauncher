@@ -2,24 +2,35 @@ name: Publish
 
 on:
   release:
-    types: [ released ]
+    types: [released]
 
 permissions: {}
 
 jobs:
   winget:
     name: Winget
-
+    # Configure this only after a RealmsLauncher manifest is accepted into winget-pkgs.
+    # Never publish this launcher under PrismLauncher's package identifier.
+    if: ${{ vars.WINGET_PACKAGE_ID != '' }}
     permissions:
       contents: read
-
     runs-on: ubuntu-slim
-
     steps:
+      - name: Validate Winget publishing token
+        shell: bash
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$WINGET_TOKEN" ]]; then
+            echo "::error::WINGET_TOKEN is required when WINGET_PACKAGE_ID is configured."
+            exit 1
+          fi
+
       - name: Publish on Winget
         uses: vedantmgoyal2009/winget-releaser@v2
         with:
-          identifier: PrismLauncher.PrismLauncher
+          identifier: ${{ vars.WINGET_PACKAGE_ID }}
           version: ${{ github.event.release.tag_name }}
-          installers-regex: 'PrismLauncher-Windows-MSVC(:?-arm64|-Legacy)?-Setup-.+\.exe$'
+          installers-regex: '^RealmsLauncher-Windows(-ARM)?-Setup\\.exe$'
           token: ${{ secrets.WINGET_TOKEN }}

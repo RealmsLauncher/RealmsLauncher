@@ -57,7 +57,6 @@
 #include "ui/instanceview/AccessibleInstanceView.h"
 
 #include "ui/pages/BasePageProvider.h"
-#include "ui/pages/global/LicensePage.h"
 #include "ui/pages/global/APIPage.h"
 #include "ui/pages/global/AccountListPage.h"
 #include "ui/pages/global/AppearancePage.h"
@@ -65,6 +64,7 @@
 #include "ui/pages/global/JavaPage.h"
 #include "ui/pages/global/LanguagePage.h"
 #include "ui/pages/global/LauncherPage.h"
+#include "ui/pages/global/LicensePage.h"
 #include "ui/pages/global/MinecraftPage.h"
 #include "ui/pages/global/ProxyPage.h"
 
@@ -94,16 +94,16 @@
 #include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QIcon>
+#include <QInputDialog>
 #include <QLibraryInfo>
 #include <QList>
+#include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QStringList>
 #include <QStringLiteral>
 #include <QStyleFactory>
 #include <QTranslator>
 #include <QWindow>
-#include <QInputDialog>
-#include <QMessageBox>
 
 #include "InstanceList.h"
 #include "MTPixmapCache.h"
@@ -924,7 +924,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         PixmapCache::setInstance(new PixmapCache(this));
 
         qInfo() << "<> Settings loaded.";
-        
+
         // --- DRM: Initialize license manager ---
         m_licenseManager = std::make_unique<LicenseManager>(this);
         QString licenseKey = m_settings->get("LicenseKey").toString();
@@ -1359,31 +1359,27 @@ void Application::performMainStartupAction()
             bool ok = false;
             QString enteredKey;
             do {
-                enteredKey = QInputDialog::getText(nullptr,
-                    tr("License Required"),
-                    tr("This launcher is whitelisted and intended only for authorized users.\n"
-                       "If you obtained this launcher without permission, it will not function.\n\n"
-                       "Please enter your license key to continue."),
-                    QLineEdit::Password,
-                    QString(),
-                    &ok);
+                enteredKey = QInputDialog::getText(nullptr, tr("License Required"),
+                                                   tr("This launcher is whitelisted and intended only for authorized users.\n"
+                                                      "If you obtained this launcher without permission, it will not function.\n\n"
+                                                      "Please enter your license key to continue."),
+                                                   QLineEdit::Password, QString(), &ok);
                 if (!ok) {
                     // User cancelled – exit
                     QMessageBox::critical(nullptr, tr("License Required"),
-                        tr("You must enter a valid license key to use this launcher.\n"
-                           "The application will now exit."));
+                                          tr("You must enter a valid license key to use this launcher.\n"
+                                             "The application will now exit."));
                     QApplication::quit();
                     return;
                 }
                 if (enteredKey.isEmpty()) {
-                    QMessageBox::warning(nullptr, tr("Invalid Input"),
-                        tr("License key cannot be empty. Please enter your key."));
-                    ok = false; // loop again
+                    QMessageBox::warning(nullptr, tr("Invalid Input"), tr("License key cannot be empty. Please enter your key."));
+                    ok = false;  // loop again
                 } else if (!m_licenseManager->validate(enteredKey)) {
                     QMessageBox::warning(nullptr, tr("Invalid License"),
-                        tr("The license key you entered is invalid.\n"
-                           "Please check and try again."));
-                    ok = false; // loop again
+                                         tr("The license key you entered is invalid.\n"
+                                            "Please check and try again."));
+                    ok = false;  // loop again
                 } else {
                     // Valid key
                     m_settings->set("LicenseKey", enteredKey);

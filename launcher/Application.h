@@ -49,8 +49,8 @@
 
 #include "QObjectPtr.h"
 
-#include "minecraft/auth/MinecraftAccount.h"
 #include "drm/LicenseManager.h"
+#include "minecraft/auth/MinecraftAccount.h"
 
 class LaunchController;
 class LocalPeer;

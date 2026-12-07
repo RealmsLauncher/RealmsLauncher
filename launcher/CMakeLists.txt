@@ -21,6 +21,15 @@ set(CORE_SOURCES
     InstanceTask.cpp
     LoggedProcess.h
     LoggedProcess.cpp
+    # Sandboxing
+    sandbox/Sandbox.hpp
+    sandbox/Sandbox.cpp
+    sandbox/SandboxConfig.hpp
+    sandbox/ISandboxBackend.hpp
+    sandbox/backends/NullBackend.hpp
+    sandbox/backends/NullBackend.cpp
+    sandbox/backends/LinuxBubblewrap.hpp
+    sandbox/backends/LinuxBubblewrap.cpp
     MessageLevel.cpp
     MessageLevel.h
     BaseVersion.h
